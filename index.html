@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Countdown Timer</title>
+<style>
+  :root {
+    --board: #17332f;
+    --face: #f6f3ea;
+    --ink: #17332f;
+    --chalk: #e8b923;
+    --needle: #c8102e;
+    --muted: #8a9a94;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--board);
+    color: var(--face);
+    font-family: "Avenir Next", "Segoe UI", "Trebuchet MS", Arial, sans-serif;
+    overflow: hidden;
+  }
+  #app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1vh;
+    padding: 1.5vh 2vw;
+  }
+  .dial-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+  svg { width: 100%; height: 100%; display: block; }
+
+  .readout {
+    flex: none;
+    font-size: clamp(2rem, 7vh, 4.6rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+  .readout.done { color: var(--needle); background: var(--face); padding: 0 0.4em; border-radius: 0.2em; }
+
+  .controls {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+  }
+  .field { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; }
+  input[type="number"] {
+    width: 5em;
+    font: inherit;
+    font-size: 1.2rem;
+    font-weight: 700;
+    text-align: center;
+    padding: 5px 6px;
+    border: 2px solid var(--face);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--face);
+  }
+  button {
+    font: inherit;
+    font-weight: 700;
+    font-size: 1rem;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 2px solid var(--face);
+    background: transparent;
+    color: var(--face);
+    cursor: pointer;
+  }
+  button:hover { background: rgba(246,243,234,0.12); }
+  button.primary { background: var(--chalk); border-color: var(--chalk); color: var(--ink); min-width: 7em; }
+  button.primary:hover { background: #f4c93a; }
+  button.preset { padding: 5px 11px; font-size: 0.9rem; font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--chalk); outline-offset: 2px; }
+  .hint { font-size: 0.8rem; color: var(--muted); }
+
+  /* Compact layout inside the floating window */
+  body.pip #app { padding: 6px; gap: 6px; }
+  body.pip .readout { font-size: clamp(1.3rem, 9vh, 3rem); }
+  body.pip .presets, body.pip #fsBtn, body.pip #popBtn { display: none; }
+  body.pip .controls { gap: 6px 8px; }
+  body.pip .field { font-size: 0.85rem; gap: 4px; }
+  body.pip input[type="number"] { width: 4em; font-size: 1rem; padding: 3px 4px; }
+  body.pip button { padding: 5px 10px; font-size: 0.9rem; }
+  body.pip button.primary { min-width: 5.5em; }
+
+  @keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .flash { animation: flash 0.8s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="dial-wrap">
+    <svg id="clock" viewBox="0 0 600 600" role="img" aria-label="Countdown clock">
+      <circle cx="300" cy="300" r="292" fill="#0f2421"/>
+      <circle cx="300" cy="300" r="280" fill="#f6f3ea" id="face"/>
+      <circle id="wedgeFull" cx="300" cy="300" r="238" fill="#e8b923"/>
+      <path id="wedge" d="" fill="#e8b923"/>
+      <g id="ticks"></g>
+      <g id="labels" font-family="Avenir Next, Segoe UI, Trebuchet MS, Arial, sans-serif" font-weight="700" font-size="25" fill="#17332f" text-anchor="middle" dominant-baseline="central"></g>
+      <g id="needle">
+        <line x1="300" y1="330" x2="300" y2="62" stroke="#c8102e" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="300" cy="62" r="9" fill="#c8102e"/>
+      </g>
+      <circle cx="300" cy="300" r="16" fill="#c8102e"/>
+      <circle cx="300" cy="300" r="6" fill="#f6f3ea"/>
+    </svg>
+  </div>
+
+  <div class="readout" id="readout">5:00</div>
+
+  <div class="controls">
+    <label class="field">Minutes
+      <input type="number" id="minutes" value="5" min="0.1" max="180" step="0.5" inputmode="decimal">
+    </label>
+    <button class="primary" id="startBtn">Start</button>
+    <button id="resetBtn">Reset</button>
+    <button id="popBtn" title="Floating window that stays on top of other programs">Pop out (stay on top)</button>
+    <button id="fsBtn">Full screen</button>
+  </div>
+  <div class="controls presets">
+    <button class="preset" data-m="1">1</button>
+    <button class="preset" data-m="2">2</button>
+    <button class="preset" data-m="3">3</button>
+    <button class="preset" data-m="5">5</button>
+    <button class="preset" data-m="10">10</button>
+    <button class="preset" data-m="15">15</button>
+    <button class="preset" data-m="20">20</button>
+    <span class="hint">Space = start/pause &nbsp; R = reset</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  const NS = "http://www.w3.org/2000/svg";
+  const cx = 300, cy = 300, R = 238;
+  const $ = (id) => document.getElementById(id);
+
+  const els = {
+    app: $("app"), ticks: $("ticks"), labels: $("labels"),
+    wedge: $("wedge"), wedgeFull: $("wedgeFull"), needle: $("needle"), face: $("face"),
+    readout: $("readout"), minutes: $("minutes"),
+    startBtn: $("startBtn"), resetBtn: $("resetBtn"), fsBtn: $("fsBtn"), popBtn: $("popBtn")
+  };
+
+  let totalMs = 5 * 60000;
+  let remainingMs = totalMs;
+  let running = false;
+  let endTime = 0;
+  let rafId = null;
+  let finished = false;
+  let audioCtx = null;
+  let win = window;      // window whose frame loop drives the animation
+  let pipWin = null;
+
+  function pt(angleDeg, radius) {
+    const a = (angleDeg - 90) * Math.PI / 180;
+    return [cx + radius * Math.cos(a), cy + radius * Math.sin(a)];
+  }
+
+  function fmt(ms, ceil) {
+    const s = ceil ? Math.ceil(ms / 1000) : Math.round(ms / 1000);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return (h > 0 ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(sec).padStart(2, "0");
+  }
+
+  function buildFace() {
+    els.ticks.innerHTML = "";
+    els.labels.innerHTML = "";
+    for (let i = 0; i < 60; i++) {
+      const major = i % 5 === 0;
+      const [x1, y1] = pt(i * 6, major ? R - 2 : R + 14);
+      const [x2, y2] = pt(i * 6, R + 28);
+      const l = document.createElementNS(NS, "line");
+      l.setAttribute("x1", x1); l.setAttribute("y1", y1);
+      l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+      l.setAttribute("stroke", "#17332f");
+      l.setAttribute("stroke-width", major ? 5 : 2);
+      l.setAttribute("stroke-linecap", "round");
+      els.ticks.appendChild(l);
+    }
+    for (let i = 1; i < 12; i++) {
+      const [x, y] = pt(i * 30, R - 38);
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("x", x); t.setAttribute("y", y);
+      t.textContent = fmt(totalMs * (1 - i / 12), false);
+      els.labels.appendChild(t);
+    }
+    const [x0, y0] = pt(0, R - 38);
+    const t0 = document.createElementNS(NS, "text");
+    t0.setAttribute("x", x0); t0.setAttribute("y", y0);
+    t0.setAttribute("fill", "#c8102e");
+    t0.textContent = "0:00";
+    els.labels.appendChild(t0);
+  }
+
+  function draw() {
+    const frac = Math.min(1, Math.max(0, 1 - remainingMs / totalMs));
+    const angle = frac * 360;
+    els.needle.setAttribute("transform", "rotate(" + angle + " " + cx + " " + cy + ")");
+    if (frac <= 0.0005) {
+      els.wedgeFull.style.display = "";
+      els.wedge.setAttribute("d", "");
+    } else if (frac >= 0.9995) {
+      els.wedgeFull.style.display = "none";
+      els.wedge.setAttribute("d", "");
+    } else {
+      els.wedgeFull.style.display = "none";
+      const [sx, sy] = pt(angle, R);
+      const [ex, ey] = pt(360, R);
+      const large = (360 - angle) > 180 ? 1 : 0;
+      els.wedge.setAttribute("d",
+        "M " + cx + " " + cy + " L " + sx + " " + sy +
+        " A " + R + " " + R + " 0 " + large + " 1 " + ex + " " + ey + " Z");
+    }
+    els.readout.textContent = finished ? "Time's up" : fmt(remainingMs, true);
+  }
+
+  function beep() {
+    try {
+      if (!audioCtx) return;
+      for (let i = 0; i < 4; i++) {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = "sine"; o.frequency.value = 880;
+        const t = audioCtx.currentTime + i * 0.45;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t); o.stop(t + 0.4);
+      }
+    } catch (e) {}
+  }
+
+  function schedule() { rafId = win.requestAnimationFrame(tick); }
+  function unschedule() { if (rafId !== null) win.cancelAnimationFrame(rafId); rafId = null; }
+
+  function tick() {
+    if (!running) return;
+    remainingMs = Math.max(0, endTime - performance.now());
+    if (remainingMs <= 0) {
+      running = false;
+      finished = true;
+      els.startBtn.textContent = "Start";
+      els.readout.classList.add("done", "flash");
+      els.face.classList.add("flash");
+      beep();
+      draw();
+      return;
+    }
+    draw();
+    schedule();
+  }
+
+  function clearDone() {
+    finished = false;
+    els.readout.classList.remove("done", "flash");
+    els.face.classList.remove("flash");
+  }
+
+  function applyMinutes() {
+    let m = parseFloat(els.minutes.value);
+    if (!isFinite(m) || m <= 0) m = 0.1;
+    if (m > 180) m = 180;
+    totalMs = m * 60000;
+    remainingMs = totalMs;
+    clearDone();
+    buildFace();
+    draw();
+  }
+
+  function start() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    if (finished || remainingMs <= 0) applyMinutes();
+    running = true;
+    endTime = performance.now() + remainingMs;
+    els.startBtn.textContent = "Pause";
+    schedule();
+  }
+
+  function pause() {
+    running = false;
+    unschedule();
+    els.startBtn.textContent = "Resume";
+  }
+
+  function reset() {
+    running = false;
+    unschedule();
+    els.startBtn.textContent = "Start";
+    applyMinutes();
+  }
+
+  function onKey(e) {
+    const active = e.target && e.target.id === "minutes";
+    if (active) return;
+    if (e.code === "Space") { e.preventDefault(); running ? pause() : start(); }
+    else if (e.key === "r" || e.key === "R") reset();
+  }
+
+  // Move the whole app into a floating always-on-top window (Chrome / Edge).
+  async function popOut() {
+    if (pipWin) { pipWin.close(); return; }
+    try {
+      const w = await window.documentPictureInPicture.requestWindow({ width: 340, height: 440 });
+      pipWin = w;
+      [...document.querySelectorAll("style")].forEach(function (s) {
+        w.document.head.appendChild(s.cloneNode(true));
+      });
+      w.document.title = "Countdown Timer";
+      w.document.body.classList.add("pip");
+      w.document.body.appendChild(els.app);
+      w.addEventListener("keydown", onKey);
+      if (running) { unschedule(); win = w; schedule(); } else { win = w; }
+      w.addEventListener("pagehide", function () {
+        const wasRunning = running;
+        unschedule();
+        document.body.appendChild(els.app);
+        pipWin = null;
+        win = window;
+        if (wasRunning) schedule();
+      });
+    } catch (err) {
+      alert("Could not open the floating window: " + err.message);
+    }
+  }
+
+  els.startBtn.addEventListener("click", function () { running ? pause() : start(); });
+  els.resetBtn.addEventListener("click", reset);
+  els.minutes.addEventListener("change", function () { if (!running) reset(); });
+  els.minutes.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); els.minutes.blur(); reset(); }
+  });
+  document.querySelectorAll(".preset").forEach(function (b) {
+    b.addEventListener("click", function () { els.minutes.value = b.dataset.m; reset(); });
+  });
+  els.fsBtn.addEventListener("click", function () {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  });
+  document.addEventListener("fullscreenchange", function () {
+    els.fsBtn.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+  });
+  document.addEventListener("keydown", onKey);
+
+  if ("documentPictureInPicture" in window) {
+    els.popBtn.addEventListener("click", popOut);
+  } else {
+    els.popBtn.disabled = true;
+    els.popBtn.title = "Needs Chrome or Edge version 116 or later";
+    els.popBtn.textContent = "Pop out (needs Chrome/Edge)";
+  }
+
+  buildFace();
+  draw();
+})();
+</script>
+</body>
+</html>
